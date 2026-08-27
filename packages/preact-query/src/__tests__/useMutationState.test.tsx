@@ -243,4 +243,47 @@ describe('useMutationState', () => {
 
     expect(variables).toEqual([[], [1], []])
   })
+
+  it('should update the result when the filters change without a cache update', async () => {
+    const queryClient = new QueryClient()
+    const mutationKey1 = queryKey()
+    const mutationKey2 = queryKey()
+
+    function Variables({ mutationKey }: { mutationKey?: Array<string> }) {
+      const variables = useMutationState({
+        filters: { mutationKey },
+        select: (mutation) => mutation.state.variables,
+      })
+
+      return <div>variables: {variables.join(',')}</div>
+    }
+
+    function Page({ mutationKey }: { mutationKey?: Array<string> }) {
+      const { mutate: mutate1 } = useMutation({
+        mutationKey: mutationKey1,
+        mutationFn: (input: number) => sleep(100).then(() => `data${input}`),
+      })
+      const { mutate: mutate2 } = useMutation({
+        mutationKey: mutationKey2,
+        mutationFn: (input: number) => sleep(100).then(() => `data${input}`),
+      })
+
+      useEffect(() => {
+        mutate1(1)
+        mutate2(2)
+      }, [mutate1, mutate2])
+
+      return <Variables mutationKey={mutationKey} />
+    }
+
+    const rendered = renderWithClient(queryClient, <Page />)
+
+    await vi.advanceTimersByTimeAsync(0)
+    expect(rendered.getByText('variables: 1,2')).toBeInTheDocument()
+
+    // Both mutations are still running, so nothing notifies the mutation cache
+    // between the previous render and this one.
+    rendered.rerender(<Page mutationKey={mutationKey1} />)
+    expect(rendered.getByText('variables: 1')).toBeInTheDocument()
+  })
 })

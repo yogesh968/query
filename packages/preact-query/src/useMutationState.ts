@@ -145,8 +145,18 @@ export function useMutationState<
   const mutationCache = useQueryClient(queryClient).getMutationCache()
   const optionsRef = useRef(options)
   const result = useRef<Array<TResult>>(null)
-  if (result.current === null) {
-    result.current = getResult(mutationCache, options)
+
+  // Recomputed on every render, not just when the cache notifies: `filters`
+  // and `select` are read from the options passed on this render, so a change
+  // to either has to be picked up here. The subscription below only fires when
+  // something touches the mutation cache, which may never happen after the
+  // options change.
+  const renderResult = replaceEqualDeep(
+    result.current,
+    getResult(mutationCache, options),
+  )
+  if (result.current !== renderResult) {
+    result.current = renderResult
   }
 
   useEffect(() => {
