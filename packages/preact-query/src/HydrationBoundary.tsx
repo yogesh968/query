@@ -1,4 +1,4 @@
-import { hydrate } from '@tanstack/query-core'
+import { environmentManager, hydrate } from '@tanstack/query-core'
 import type {
   DehydratedState,
   HydrateOptions,
@@ -31,8 +31,8 @@ export interface HydrationBoundaryProps {
   /**
    * The components to render — always rendered unconditionally, not gated on hydration. New queries are
    * hydrated into the cache during render; for queries that already exist in the cache, only newer dehydrated
-   * data is hydrated, and that happens in an effect after commit, so `children` may render briefly before it
-   * lands.
+   * data is hydrated, and on the client that happens in an effect after commit, so `children` may render
+   * briefly before it lands. On the server there is no commit phase, so it happens during render instead.
    */
   children?: ComponentChildren
   /**
@@ -153,7 +153,16 @@ export const HydrationBoundary = ({
         hydrate(client, { queries: newQueries }, optionsRef.current)
       }
       if (existingQueries.length > 0) {
-        return existingQueries
+        // The deferral above only pays off on the client, where a transition
+        // can still be aborted. On the server there is no commit phase, so an
+        // effect never runs and the queue would simply be dropped: children
+        // then render against a cache that is missing the data we just
+        // dehydrated, and fetch it a second time during SSR.
+        if (environmentManager.isServer()) {
+          hydrate(client, { queries: existingQueries }, optionsRef.current)
+        } else {
+          return existingQueries
+        }
       }
     }
     return undefined
