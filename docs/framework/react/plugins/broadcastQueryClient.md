@@ -80,6 +80,37 @@ The default options are:
 }
 ```
 
+## What is and is not synced
+
+`broadcastQueryClient` forwards cache events as they happen. Every tab that is already listening on the channel applies them, so tabs that are open at the same time stay in step.
+
+It does not replay anything that happened before a tab started listening. A tab opened later begins with an empty cache and fetches its data itself, even if another tab already holds a fresh copy of it. The same applies to a full page reload: the reloaded tab starts over.
+
+If you want a newly opened tab to start from data that is already available, persist the cache instead and combine the two:
+
+```tsx
+import { QueryClient } from '@tanstack/react-query'
+import { persistQueryClient } from '@tanstack/react-query-persist-client'
+import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister'
+import { broadcastQueryClient } from '@tanstack/query-broadcast-client-experimental'
+
+const queryClient = new QueryClient()
+
+// Seeds every tab, including ones opened later, from storage.
+persistQueryClient({
+  queryClient,
+  persister: createSyncStoragePersister({ storage: window.localStorage }),
+})
+
+// Keeps tabs that are open at the same time in step.
+broadcastQueryClient({
+  queryClient,
+  broadcastChannel: 'my-app',
+})
+```
+
+Persisting writes your cache to storage, so reach for it only if the data may live there. For data that must not be persisted, keep `broadcastQueryClient` on its own and let each new tab fetch.
+
 ## Handling broadcast errors
 
 If your cache can hold values that are not structured-cloneable — such as `ReadableStream` (from `Response.body`, streaming APIs, or AI SDKs), `File`, functions, or framework proxies like Vue `reactive` — the underlying `BroadcastChannel.postMessage` call will reject for that query. Cross-tab sync is skipped for that query; the rest of the cache continues to broadcast normally.
