@@ -91,3 +91,19 @@ notifyManager.setScheduler(requestAnimationFrame)
 // Schedule batches some time in the future
 notifyManager.setScheduler((cb) => setTimeout(cb, 10))
 ```
+
+### Choosing a scheduler
+
+The default `setTimeout(callback, 0)` runs the batch in a later macrotask. Anything the browser does in between, including a repaint, happens before observers see the new state.
+
+That gap shows up most clearly with optimistic updates. `onMutate` writes to the cache with `setQueryData`, but the components reading that query are not notified until the batch runs, so state you set synchronously right after calling `mutate` renders against the old data first. In a UI that swaps an editing control for the value it just wrote, that reads as a one frame flicker of the previous value.
+
+Scheduling batches in a microtask closes the gap, since the batch then runs before the browser gets a chance to paint:
+
+```ts
+notifyManager.setScheduler(queueMicrotask)
+```
+
+The trade off is batch size. A macrotask collects updates from timers and network callbacks that land in the same tick, so more of them are flushed together and fewer renders happen. With `queueMicrotask` the queue is flushed sooner and more often, which costs extra renders in update-heavy screens. Reach for it when the timing is visible to users, and measure if your app updates the cache frequently.
+
+The scheduler is global, so set it once during startup rather than per component.
