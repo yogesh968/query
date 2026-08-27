@@ -429,6 +429,21 @@ describe('useMutation', () => {
       expect(boundaryFn).toHaveBeenCalledWith(err)
     })
 
+    it('should evaluate throwOnError when the mutation rejects with a falsy error', async () => {
+      const boundaryFn = vi.fn()
+      const { mutate } = useMutation({
+        mutationFn: () => sleep(10).then(() => Promise.reject('')),
+        throwOnError: boundaryFn,
+      })
+
+      mutate()
+
+      await vi.advanceTimersByTimeAsync(10)
+
+      expect(boundaryFn).toHaveBeenCalledTimes(1)
+      expect(boundaryFn).toHaveBeenCalledWith('')
+    })
+
     it('should throw from error watcher when throwOnError returns true', async () => {
       const throwOnErrorFn = vi.fn().mockReturnValue(true)
       const { mutate } = useMutation({
